@@ -51,3 +51,47 @@ def test_cache_kept_until_settings_change(tmp_path):
     assert (d / "v1.npz").exists()                           # same settings: kept
     cache(cfg, "tracking", "x", {"a": 2})
     assert not (d / "v1.npz").exists()                       # settings changed: recomputed
+
+
+def loiter_ids(rows, cfg, camera=None, fps=25):
+    from src.behavior import loitering
+    tr = np.array(rows, np.float32)
+    return set(tr[loitering(tr, fps, cfg["loitering"], camera), 1].astype(int))
+
+
+def people(fps=25, seconds=14):
+    """Body height 60 px. 1 stands still; 2 paces back and forth over 3 body heights (the old rule
+    missed it); 3 walks straight across; 4 walks out, stops and wanders far (5 body heights)."""
+    rows = []
+    for t in range(fps * seconds):
+        rows.append([t, 1, 300, 250, 320, 310, .9])
+        x = 100 + 90 * np.sin(2 * np.pi * t / (4 * fps))                 # +-1.5 body heights, 4 s period
+        rows.append([t, 2, x, 100, x + 20, 160, .9])
+        x = 20 + 1.5 * t                                                   # 0.6 body heights / s
+        rows.append([t, 3, x, 180, x + 20, 240, .9])
+        x = 400 + 300 * np.sin(2 * np.pi * t / (14 * fps))                # 5 body heights out and back
+        rows.append([t, 4, x, 20, x + 20, 80, .9])
+    return rows
+
+
+def test_loitering_standing_and_pacing():
+    cfg = load_config("configs/behavior.yaml")
+    assert loiter_ids(people(), cfg) == {1, 2}                             # not 3 (straight), not 4 (too far)
+    cfg["loitering"]["wander_radius_boxes"] = 0                            # old rule: standing only
+    assert loiter_ids(people(), cfg) == {1}
+
+
+def test_loitering_zones():
+    cfg = load_config("configs/behavior.yaml")
+    zone = [[[380, 0], [720, 0], [720, 120], [380, 120]]]                 # where person 4 wanders
+    cfg["loitering"]["zones"] = {"07": zone}
+    assert 4 in loiter_ids(people(), cfg, camera="07") and 4 not in loiter_ids(people(), cfg, camera="01")
+    cfg["loitering"]["exclude"] = {"07": [[[280, 230], [340, 230], [340, 330], [280, 330]]]}   # a bench
+    assert 1 not in loiter_ids(people(), cfg, camera="07")
+
+
+def test_straightness():
+    from src.behavior import straightness
+    line = np.stack([np.arange(50.0), np.zeros(50)], 1)
+    back_forth = np.stack([np.r_[np.arange(25.0), np.arange(25.0)[::-1]], np.zeros(50)], 1)
+    assert straightness(line, 5)[0] > 0.99 and straightness(back_forth, 5)[0] < 0.1

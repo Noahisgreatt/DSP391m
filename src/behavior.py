@@ -31,7 +31,7 @@ from scipy.optimize import linear_sum_assignment
 from src.utils import features_path, frames_dir, list_frames, list_videos, load_config, read_frame, video_fps
 
 LOITER, COUNTER, FAST = 1, 2, 4
-EVENTS = {LOITER: ("LOITERING", "stays in one place"), COUNTER: ("COUNTER_FLOW", "moving against the crowd"),
+EVENTS = {LOITER: ("LOITERING", "stays in one area for a long time"), COUNTER: ("COUNTER_FLOW", "moving against the crowd"),
           FAST: ("TOO_FAST", "much faster than the crowd")}
 DIRECTIONS = ["right", "down-right", "down", "down-left", "left", "up-left", "up", "up-right"]
 
@@ -265,34 +265,80 @@ def counter_flow(tracks, vel, moving, normal, cons, size, fps, c):
     return against, fast
 
 
-def loitering(tracks, fps, c):
-    """LOITERING at frame t: over the last `seconds`, every box centre stays within radius_boxes
-    body heights of their average, and the person was visible >= min_coverage of that time."""
+def straightness(pts, step):
+    """(start -> end distance) / path length of a trajectory sampled every `step` points:
+    ~1 = walks straight somewhere, ~0 = goes back and forth. Sampling (about 2 per second) keeps
+    box jitter from inflating the path length."""
+    p = pts[::max(int(step), 1)]
+    if len(p) < 3:
+        return 1.0, 0.0
+    path = float(np.linalg.norm(np.diff(p, axis=0), axis=1).sum())
+    return (float(np.linalg.norm(p[-1] - p[0])) / path if path > 0 else 1.0), path
+
+
+def in_polygons(pts, polygons):
+    """(n,) True where a point (640x360 frame coordinates) is inside any of the polygons."""
+    out = np.zeros(len(pts), bool)
+    for poly in polygons or []:
+        cnt = np.asarray(poly, np.float32).reshape(-1, 1, 2)
+        out |= np.array([cv2.pointPolygonTest(cnt, (float(x), float(y)), False) >= 0 for x, y in pts])
+    return out
+
+
+def loitering(tracks, fps, c, camera=None):
+    """LOITERING at frame t, looking at the last `seconds` (person visible >= min_coverage of it):
+      standing:  every (smoothed) box centre stays within radius_boxes body heights of their mean;
+      pacing:    stays within wander_radius_boxes, walks >= min_path_boxes, but gets nowhere:
+                 straightness = start-end distance / path length <= max_straightness
+                 (going back and forth; dwell time + directionality as in Nunez et al., WACVW 2024);
+      zone:      (if this camera has `zones`) inside a watched zone >= min_coverage of the window.
+    Never inside the camera's `exclude` zones (benches, a bus stop: waiting there is normal).
+    Body heights make it work at any distance from the camera."""
     out = np.zeros(len(tracks), bool)
+    if len(tracks) == 0:
+        return out
     cx, cy = (tracks[:, 2] + tracks[:, 4]) / 2, (tracks[:, 3] + tracks[:, 5]) / 2
-    win = c["seconds"] * fps
+    win, step = c["seconds"] * fps, max(int(round(fps / 2)), 1)
+    zones, exclude = (c.get("zones") or {}).get(camera), (c.get("exclude") or {}).get(camera)
+    in_zone = in_polygons(np.stack([cx, cy], 1), zones) if zones else None
     for _, idx in per_person(tracks):
         f, pts = tracks[idx, 0], np.stack([cx[idx], cy[idx]], 1)
-        radius, start = c["radius_boxes"] * float(np.median(tracks[idx, 5] - tracks[idx, 3])), 0
+        if len(pts) > 2:                                          # moving average: box jitter out
+            k = min(5, len(pts))
+            pad = np.pad(pts, ((k // 2, k - 1 - k // 2), (0, 0)), mode="edge")
+            pts = np.stack([np.convolve(pad[:, j], np.ones(k) / k, mode="valid") for j in range(2)], 1)
+        bh = float(np.median(tracks[idx, 5] - tracks[idx, 3]))
+        start = 0
         for k in range(len(idx)):
             if f[k] - f[0] < win:
                 continue
             while f[k] - f[start] > win:
                 start += 1
             w = pts[start:k + 1]
-            if len(w) >= c["min_coverage"] * win and np.linalg.norm(w - w.mean(0), axis=1).max() <= radius:
-                out[idx[k]] = True
+            if len(w) < c["min_coverage"] * win:
+                continue
+            spread = np.linalg.norm(w - w.mean(0), axis=1).max()
+            hit = spread <= c["radius_boxes"] * bh                                        # standing
+            if not hit and spread <= c.get("wander_radius_boxes", 0) * bh:                # pacing
+                s, path = straightness(w, step)
+                hit = path >= c["min_path_boxes"] * bh and s <= c["max_straightness"]
+            if not hit and in_zone is not None:                                           # watched zone
+                hit = in_zone[idx[start:k + 1]].sum() >= c["min_coverage"] * win
+            if hit and exclude and in_polygons(w.mean(0, keepdims=True), exclude)[0]:
+                hit = False
+            out[idx[k]] = hit
     return out
 
 
-def detect_events(cfg, tracks, vel, moving, normal, cons, fps):
-    """flags (n,) per tracking row: 1 LOITERING | 2 COUNTER_FLOW | 4 TOO_FAST."""
+def detect_events(cfg, tracks, vel, moving, normal, cons, fps, camera=None):
+    """flags (n,) per tracking row: 1 LOITERING | 2 COUNTER_FLOW | 4 TOO_FAST.
+    camera: its id (e.g. "01") selects the loitering zones of that camera, if any."""
     flags = np.zeros(len(tracks), np.uint8)
     if len(tracks):
         against, fast = counter_flow(tracks, vel, moving, normal, cons, tuple(cfg["frame_size"]), fps, cfg["counter_flow"])
         flags[against] |= COUNTER
         flags[fast] |= FAST
-        flags[loitering(tracks, fps, cfg["loitering"])] |= LOITER
+        flags[loitering(tracks, fps, cfg["loitering"], camera)] |= LOITER
     return flags
 
 
@@ -367,7 +413,7 @@ def detect_all(cfg, dataset, vids):
         normal, cons = ((np.load(mp)["normal"], np.load(mp)["consistency"]) if mp.exists()
                         else (np.zeros((R, C, 2), np.float32), np.zeros((R, C), np.float32)))
         fps = video_fps(cfg, dataset, vid)
-        flags = detect_events(cfg, tr["tracks"], tr["velocity"], tr["moving"], normal, cons, fps)
+        flags = detect_events(cfg, tr["tracks"], tr["velocity"], tr["moving"], normal, cons, fps, scene_of(dataset, vid))
         frame_flags = np.zeros(len(tr["frame_names"]), np.uint8)
         np.bitwise_or.at(frame_flags, tr["tracks"][:, 0].astype(int), flags)
         events = summarize(tr["tracks"], flags, fps)

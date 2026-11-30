@@ -32,7 +32,13 @@ counter_flow:
   fast_ratio: 2.0           # ...and at least this many times the neighbours' speed
   min_seconds: 0.8          # must last this long to be flagged
 
-loitering:
+loitering:                  # over the last `seconds`, a person (visible >= min_coverage of it) loiters if:
   seconds: 10               # real systems often use 30 s+; ShanghaiTech clips are short
-  radius_boxes: 1.0         # "small area" = this many body heights around one spot
+  radius_boxes: 1.0         # STANDING: stays within this many body heights of one spot
   min_coverage: 0.7         # person visible for at least this share of the window
+  wander_radius_boxes: 3.0  # PACING: stays within this many body heights of one spot,
+  min_path_boxes: 3.0       #   walks at least this many body heights in the window,
+  max_straightness: 0.3     #   but gets nowhere: (start -> end distance) / path length <= this
+  zones: {}                 # WATCHED ZONES per camera: {"01": [[[x, y], ...], ...]} polygons in 640x360;
+                            #   being inside one >= min_coverage of the window is loitering
+  exclude: {}               # per camera, same format: waiting areas (benches, bus stop): never loitering

@@ -157,7 +157,12 @@ artefact) is noise. Models 5 -> 6 therefore measure the effect of the smoothing 
 Used the same way in the API and the web page (choose model 6).
 
 ## Behavior rules (no training)
-Per tracked person (Keypoint R-CNN people boxes + our IoU tracker with Hungarian matching): LOITERING (stays within 1 body height for 10 s),
+Per tracked person (Keypoint R-CNN people boxes + our IoU tracker with Hungarian matching):
+LOITERING over the last 10 s (visible >= 70% of it): **standing** (within 1 body height of one spot),
+**pacing** (within 3 body heights, walking >= 3 body heights but getting nowhere: start-end distance /
+path length <= 0.3; dwell time + directionality as in Nunez et al., WACVW 2024), or inside a camera's
+**watched zone**; never inside its **exclude** zones (benches, a bus stop). The old rule caught only
+standing people, so someone walking back and forth in one spot was missed (`tests/test_behavior.py`).
 COUNTER_FLOW (direction > 120 degrees from the nearby crowd, or from the camera's normal flow),
 TOO_FAST (> 2 body heights/s and > 2x the neighbours). Thresholds: `configs/behavior.yaml`.
 They give the *reason* that the frame-level models can't, and are evaluated as a yes/no detector.
