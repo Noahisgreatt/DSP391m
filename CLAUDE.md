@@ -4,8 +4,19 @@ Video anomaly detection for fixed CCTV: which frames are abnormal (models 1-6) a
 abnormal and why (behavior rules: LOITERING, COUNTER_FLOW, TOO_FAST). Coursework (FPT, DSP391m),
 report in English. The student is a beginner: explain in Vietnamese, step by step, simply.
 
+## Goal: works on a REAL camera
+The system must run live on a real camera (webcam / RTSP IP camera / phone stream) at a usable
+frame rate (>= 15-25 fps on the RTX 4050 laptop), not only on uploaded files. Speed is decided by
+the whole pipeline, mostly people detection + tracking (Keypoint R-CNN is the slow part; model 2
+alone runs 84 fps). Prefer: a lighter / faster person detector, detection on every n-th frame,
+fp16, ONNX / TensorRT, streaming input (src/inference.py reads files today), bounded memory.
+
 ## Rules of the course (do not break)
-- Every anomaly model >= 35M parameters (helpers such as ReID are not counted).
+- The anomaly models we REPORT and compare (models 1-6 and new ones) keep >= 35M parameters
+  (course requirement, checked in tests/test_models.py). For live use we may also ship faster
+  deployment variants of them (fp16, ONNX / TensorRT, pruned / distilled copies) and small
+  helpers (person detector, ReID, tracker) below 35M: say so in docs/models.md and always report
+  the >= 35M model's accuracy next to the fast variant's accuracy and fps.
 - No model wrappers: no `YOLO()`, `timm.create_model`, `clip.load`, torchreid models, detectron2...
   Networks are our own PyTorch code (src/models/); only pretrained *weights* are downloaded.
   `tests/test_no_wrappers.py` enforces it; add new networks there and a parity test in tests/.
@@ -41,6 +52,9 @@ report in English. The student is a beginner: explain in Vietnamese, step by ste
   not trained yet (Kaggle: `kaggle.sh astt_lite`); model 6 = model 5 + smoothing.
 - data/raw/manual (phone videos) is missing from the DVC cache and remote.
 - Hugging Face Docker Spaces need PRO now; public access is `serve.sh --share`.
+- Not yet live: src/inference.py and the API take a video file; a camera stream input
+  (cv2.VideoCapture on an RTSP URL / webcam index, rolling window of frames, results per second)
+  is still to be built, then measured: fps end to end on the laptop.
 - Next: multi-camera roadmap stage 2 (ReID): OSNet x1.0 written in our own code (new file
   src/models/reid.py, so DVC training stages stay valid), weights osnet_x1_0 MSMT17 from the
   torchreid model zoo (Google Drive) into weights/ and DVC, cosine appearance cost in IoUTracker,
