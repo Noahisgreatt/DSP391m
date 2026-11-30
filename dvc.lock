@@ -51,8 +51,8 @@ stages:
       size: 5382
     - path: src/behavior.py
       hash: md5
-      md5: 74a8c368176a192235135f4e9df7d03f
-      size: 20928
+      md5: 13a5421280fedabff9cb1f4c9850bfbe
+      size: 23703
     - path: src/models/nets.py
       hash: md5
       md5: e83cd5e7e7b91443f1bb6ec0f6af6b75
@@ -76,6 +76,11 @@ stages:
           seconds: 10
           radius_boxes: 1.0
           min_coverage: 0.7
+          wander_radius_boxes: 3.0
+          min_path_boxes: 3.0
+          max_straightness: 0.3
+          zones: {}
+          exclude: {}
         optical_flow:
           farneback:
             pyr_scale: 0.5
@@ -117,13 +122,13 @@ stages:
       nfiles: 108
     - path: outputs/behavior/shanghaitech/events
       hash: md5
-      md5: cd76bd5a0248125f78c94f652ceb4bee.dir
-      size: 125924
+      md5: 68d544d37f97cb1ee4a0b9ee83bd4414.dir
+      size: 127816
       nfiles: 214
     - path: outputs/behavior/shanghaitech/metrics.json
       hash: md5
-      md5: fee3cd38ab0dc88ad1904ad35cfdd097
-      size: 301
+      md5: 87425888b21094604ee1878464e97c67
+      size: 302
   train@mulde:
     cmd: python -m src.train --config configs/mulde.yaml
     deps:
