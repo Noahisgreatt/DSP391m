@@ -12,11 +12,11 @@ alone runs 84 fps). Prefer: a lighter / faster person detector, detection on eve
 fp16, ONNX / TensorRT, streaming input (src/inference.py reads files today), bounded memory.
 
 ## Rules of the course (do not break)
-- The anomaly models we REPORT and compare (models 1-6 and new ones) keep >= 35M parameters
+- The anomaly models we REPORT and compare (models 1-6 and new ones) have MORE THAN 25M parameters (> 25,000,000: models must not be too small)
   (course requirement, checked in tests/test_models.py). For live use we may also ship faster
   deployment variants of them (fp16, ONNX / TensorRT, pruned / distilled copies) and small
-  helpers (person detector, ReID, tracker) below 35M: say so in docs/models.md and always report
-  the >= 35M model's accuracy next to the fast variant's accuracy and fps.
+  helpers (person detector, ReID, tracker) below 25M: say so in docs/models.md and always report
+  the > 25M model's accuracy next to the fast variant's accuracy and fps.
 - No model wrappers: no `YOLO()`, `timm.create_model`, `clip.load`, torchreid models, detectron2...
   Networks are our own PyTorch code (src/models/); only pretrained *weights* are downloaded.
   `tests/test_no_wrappers.py` enforces it; add new networks there and a parity test in tests/.

@@ -1,4 +1,4 @@
-"""Model 1 must stay the thesis model exactly; every model must have >= 35M parameters."""
+"""Model 1 must stay the thesis model exactly; every model must have more than 25M parameters (course rule)."""
 import pytest
 import torch
 
@@ -15,7 +15,7 @@ def test_model1_is_the_thesis_model():
 @pytest.mark.parametrize("name", ["astt_baseline", "astt_improved", "astt_lite"])
 def test_forward_shape(name):
     m = build(load_config(f"configs/{name}.yaml"), pretrained=False).eval()
-    assert count_parameters(m)["Total"] >= 35_000_000
+    assert count_parameters(m)["Total"] > 25_000_000
     with torch.no_grad():
         y = m(torch.rand(1, 4, 3, 384, 384) * 2 - 1)
     assert y.shape == (1, 3, 256, 256) and y.abs().max() <= 1 + 1e-5
@@ -25,7 +25,7 @@ def test_mulde_models_size():
     from src.models.mulde import parameters
     m3, m4 = (parameters(load_config(f"configs/{n}.yaml"))["Total"] for n in ("mulde", "mulde_improved"))
     assert m3 == 70_724_289 and m4 == 58_133_185                    # Hiera-B 50,784,960 + density network
-    assert 35_000_000 <= m4 < m3
+    assert 25_000_000 < m4 < m3
 
 
 def test_model5_is_model2_with_7_vit_blocks():
