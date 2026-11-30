@@ -1,0 +1,47 @@
+# DSP391m: notes for Claude Code
+
+Video anomaly detection for fixed CCTV: which frames are abnormal (models 1-6) and who is
+abnormal and why (behavior rules: LOITERING, COUNTER_FLOW, TOO_FAST). Coursework (FPT, DSP391m),
+report in English. The student is a beginner: explain in Vietnamese, step by step, simply.
+
+## Rules of the course (do not break)
+- Every anomaly model >= 35M parameters (helpers such as ReID are not counted).
+- No model wrappers: no `YOLO()`, `timm.create_model`, `clip.load`, torchreid models, detectron2...
+  Networks are our own PyTorch code (src/models/); only pretrained *weights* are downloaded.
+  `tests/test_no_wrappers.py` enforces it; add new networks there and a parity test in tests/.
+- Third-party code is downloaded by `third_party/fetch.py`, never committed (licences).
+- English in code, docs and commits.
+
+## Where things are
+- README.md (overview, results), docs/models.md (every model and change), docs/mlops.md,
+  docs/versioning.md, reports/README.md. Multi-camera roadmap: the Claude project doc
+  `claude/multicam_plan.md` (also given to the student as a markdown file).
+- src/dataset (data), src/models/__init__.py (MODELS: the one list of models), src/models/{astt,
+  astt_fast,mulde,nets}.py, src/train.py, src/evaluate.py, src/behavior.py (tracking + rules),
+  src/inference.py (one video end to end), src/verify.py, src/release.py (versions), api/, app/.
+- configs/*.yaml hold every setting; dvc.yaml is the pipeline; run_all.sh runs it all.
+
+## Commands
+- Tests + lint (must pass before every commit): `python -m pytest -q tests` and `ruff check .`
+- One stage: `dvc repro -s <stage>` (e.g. `behavior@shanghaitech`); status: `dvc status`.
+- New version after a result changes: `python -m src.release --note "..."`, then
+  `git push --follow-tags` (CI/CD runs on GitHub Actions).
+- Web page + API: `bash serve.sh` (localhost:7860), public link: `bash serve.sh --share`.
+
+## Careful with DVC
+- Changing a file listed as a dependency in dvc.yaml (src/models/nets.py, src/train.py,
+  src/evaluate.py, src/behavior.py, configs...) makes DVC want to re-run hours of training /
+  evaluation. Put new helpers in new files where it makes sense; if only files moved and no
+  result changed, run the sync loop in docs/versioning.md ("After files were renamed").
+- Never `dvc commit` a training stage while it is still training.
+
+## State (2026-11-30)
+- Results v4.2 (models 1-4) and v4.4 (new loitering rule). Model 1 is set to 4 epochs but
+  trained 2 so far (`dvc repro -s -f train@astt_baseline` continues it). Model 5 (`astt_lite`)
+  not trained yet (Kaggle: `kaggle.sh astt_lite`); model 6 = model 5 + smoothing.
+- data/raw/manual (phone videos) is missing from the DVC cache and remote.
+- Hugging Face Docker Spaces need PRO now; public access is `serve.sh --share`.
+- Next: multi-camera roadmap stage 2 (ReID): OSNet x1.0 written in our own code (new file
+  src/models/reid.py, so DVC training stages stay valid), weights osnet_x1_0 MSMT17 from the
+  torchreid model zoo (Google Drive) into weights/ and DVC, cosine appearance cost in IoUTracker,
+  evaluate IDF1 / HOTA on MOT17 (val half) before and after.
