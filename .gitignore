@@ -32,3 +32,6 @@ third_party/*/
 # ---- made by run_all.sh when conda is missing
 .venv/
 run_all.log
+
+# Gradio cache (app/gradio_app.py)
+.gradio/
