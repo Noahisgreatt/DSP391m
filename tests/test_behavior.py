@@ -95,3 +95,61 @@ def test_straightness():
     line = np.stack([np.arange(50.0), np.zeros(50)], 1)
     back_forth = np.stack([np.r_[np.arange(25.0), np.arange(25.0)[::-1]], np.zeros(50)], 1)
     assert straightness(line, 5)[0] > 0.99 and straightness(back_forth, 5)[0] < 0.1
+
+
+REID = {"weight": 0.5, "min_similarity": 0.3, "refind_similarity": 0.7, "refind_boxes": 2.0, "max_lost": 60, "ema": 0.9}
+
+
+def test_tracker_reid_refinds_a_hidden_person():
+    """A person hidden for 10 frames comes back 25 px further on (no box overlap): boxes only
+    gives a new ID, with ReID the same ID (looks the same and is near)."""
+    look = np.eye(4, dtype=np.float32)[:1]
+    box = lambda x: np.array([[x, 50, x + 20, 110]], np.float32)
+    for reid, same in ((None, False), (REID, True)):
+        tr = IoUTracker(reid=reid)
+        first = tr.update(box(0), np.array([.9]), look)[0]
+        for _ in range(10):
+            tr.update(np.zeros((0, 4), np.float32), np.zeros(0), np.zeros((0, 4), np.float32))
+        assert (tr.update(box(25), np.array([.9]), look)[0] == first) == same
+
+
+def test_tracker_reid_keeps_ids_when_people_cross():
+    """Two people with different looks pass each other (their boxes overlap): by boxes only the
+    IDs swap, appearance keeps each ID on its person; a different-looking person never takes an ID."""
+    a, b = np.eye(4, dtype=np.float32)[:2]
+    before = np.array([[0, 0, 20, 60], [6, 0, 26, 60]], np.float32)
+    after = before[::-1].copy()                             # a is now where b was, and b where a was
+    for reid, kept in ((None, False), (REID, True)):
+        tr = IoUTracker(reid=reid)
+        ids0 = tr.update(before, np.array([.9, .9]), np.stack([a, b]))
+        ids1 = tr.update(after, np.array([.9, .9]), np.stack([a, b]))
+        assert (list(ids1) == list(ids0)) == kept
+    stranger = tr.update(before[:1], np.array([.9]), np.eye(4, dtype=np.float32)[2:3])
+    assert stranger[0] not in ids0
+
+
+def test_tracker_without_reid_is_unchanged():
+    """ReID off (or no appearance vectors): exactly the boxes-only tracker of v4.x."""
+    rng = np.random.default_rng(1)
+    a, b, c = IoUTracker(), IoUTracker(reid=None), IoUTracker(reid=REID)
+    for _ in range(40):
+        n = rng.integers(0, 6)
+        xy = rng.uniform(0, 300, (n, 2))
+        boxes = np.concatenate([xy, xy + rng.uniform(20, 60, (n, 2))], 1).astype(np.float32)
+        scores = rng.uniform(0.3, 1, n)
+        ra, rb, rc = a.update(boxes, scores), b.update(boxes, scores, rng.normal(size=(n, 8))), c.update(boxes, scores)
+        assert list(ra) == list(rb) and list(ra) == list(rc)
+
+
+def test_mot17_halves_and_tracks():
+    """src/track_eval.py: the two halves cover every frame once; tracks restart at frame 1."""
+    from src.track_eval import half_length, halves, track
+    assert halves(601) == {"tune": (1, 300), "val": (301, 601)} and half_length(601, "val") == 301
+    cfg = {"tracking": {"match_iou": 0.3, "max_lost": 30}, "reid": REID}
+    k = np.arange(1, 11)
+    det = {"frame": k, "boxes": np.stack([k * 2, k * 0 + 5, k * 2 + 20, k * 0 + 65], 1).astype(np.float32),
+           "scores": np.full(10, 0.9), "feats": np.tile(np.eye(4, dtype=np.float16)[:1], (10, 1))}
+    for variant in ({"reid": None}, {"reid": "default"}):
+        rows = track(cfg, variant, det, 6, 10)
+        assert list(rows[:, 0]) == [1, 2, 3, 4, 5] and len(set(rows[:, 1])) == 1
+        assert np.allclose(rows[0, 2:6], [12, 5, 20, 60])          # x, y, width, height

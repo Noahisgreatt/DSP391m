@@ -21,6 +21,17 @@ tracking:                   # src/behavior.py: our Keypoint R-CNN finds people, 
   smooth: 5                 # moving average over this many frames (removes box jitter)
   min_speed: 0.4            # px/frame; slower = standing
 
+reid:                       # appearance in the tracker: OSNet x1.0 (src/models/reid.py) gives each person
+                            # crop 512 numbers; same person -> cosine similarity near 1 (BoT-SORT idea)
+  enabled: false            # off: boxes only (the v4.x results). Measured on MOT17: docs/tracking.md
+  # weight .. max_lost: chosen on MOT17 (first halves): best IDF1 without more ID switches (src/track_eval.py)
+  weight: 3.0               # match score = box overlap (IoU) + weight * appearance similarity
+  min_similarity: 0.4       # never continue a track with a detection that looks this different (cosine)
+  refind_similarity: 0.7    # a LOST track takes back a detection with no box overlap if it looks this similar
+  refind_boxes: 2.0         #   ...and is within this many body heights of where the track was
+  max_lost: 60              # with ReID a lost track waits this many frames to be found again (tracking.max_lost without)
+  ema: 0.9                  # a track's look = 0.9 * its old look + 0.1 * the new crop (one bad crop changes little)
+
 counter_flow:
   crowd_k: 6                # compare with this many nearest moving people
   crowd_radius_boxes: 8     # ...within this many body heights

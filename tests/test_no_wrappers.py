@@ -1,5 +1,5 @@
 """The teacher's rule: no model may come from a library call (timm, ultralytics/YOLO, CLIP,
-detectron2, the hiera package). Block those libraries and build all four models: everything must
+detectron2, the hiera package, torchreid). Block those libraries and build all four models: everything must
 still work."""
 import subprocess
 import sys
@@ -8,7 +8,7 @@ CODE = r"""
 import sys, importlib.abc
 class Block(importlib.abc.MetaPathFinder):
     def find_spec(self, name, path, target=None):
-        if name.split('.')[0] in ('timm', 'ultralytics', 'clip', 'detectron2', 'hiera'):
+        if name.split('.')[0] in ('timm', 'ultralytics', 'clip', 'detectron2', 'hiera', 'torchreid'):
             raise ModuleNotFoundError('blocked ' + name)
 sys.meta_path.insert(0, Block())
 import torch
@@ -18,6 +18,8 @@ for n in ('astt_baseline', 'astt_improved', 'astt_lite', 'astt_lite_smooth'):
     astt.build(load_config(f'configs/{n}.yaml'), pretrained=False)
 for n in ('mulde', 'mulde_improved'):
     mulde.Features(load_config(f'configs/{n}.yaml'), torch.device('cpu'), weights=False)
+from src.models import reid
+reid.ReID(torch.device('cpu'), weights=False)
 import src.dataset, src.behavior, src.train, src.evaluate, src.inference
 print('OK')
 """

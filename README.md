@@ -58,6 +58,10 @@ All fields: http://localhost:7860/docs (same with `bash serve.sh`; with docker c
 Speed: RTX 4050 Laptop (`python -m src.evaluate --benchmark`). What the numbers mean and why:
 [docs/models.md](docs/models.md#results-v42-107-shanghaitech-test-videos-40791-frames-17326-abnormal).
 
+People tracking (MOT17, val halves): with ReID (OSNet appearance) the tracker keeps IDs better,
+IDF1 51.8 -> 55.6 and HOTA 45.0 -> 47.3, but ID switches go from 764 to 792 (ReID is still off for the results above):
+[docs/tracking.md](docs/tracking.md).
+
 ## Run everything with one command
 
 ```bash
@@ -142,9 +146,11 @@ notebooks/            01_eda.ipynb (the data)   02_error_analysis.ipynb (where t
 src/                  ALL code of the pipeline, one file per step
   dataset/        1   prepare.py: get, unpack, split   loaders.py: feed the models
   models/         2   __init__.py: the list of models   astt.py (1, 2, 5, 6)   mulde.py (3, 4)   nets.py (networks)
+                      reid.py (OSNet: what a person looks like, for the tracker)
   train.py        3   train any model (the config decides which)
   evaluate.py     4   AUC / EER of one model, comparison table, size + speed benchmark
   behavior.py     5   people tracking, loitering, counter-flow
+  track_eval.py       how well the tracker keeps IDs (MOT17, boxes only vs + ReID)
   inference.py    6   one video in -> annotated video + JSON out (used by the API)
   verify.py           recompute every metric independently     release.py   versions + metadata
   utils.py            settings, paths, reading frames
@@ -155,10 +161,10 @@ docker/               Dockerfile.api, Dockerfile.ui (docker-compose.yml at the r
                       model 2), publish.sh (-> GitHub Packages), deploy_space.py + huggingface/ (-> Hugging Face)
 .github/workflows/    CI/CD: lint, tests, Docker images checked on every push; deploy to Hugging Face on every version
 reports/              results, figures (reports/figures/), how to check them: reports/README.md
-docs/                 technical notes: models, MLOps, versions, Kaggle
+docs/                 technical notes: models, tracking, MLOps, versions, Kaggle
 monitoring/           Prometheus + Grafana          tests/   pytest
 releases/             the version cards (v2.0, v4.0 ...)
-third_party/          the thesis code (downloaded at a fixed version, never edited)
+third_party/          the thesis code, TrackEval, torchreid (tests only): downloaded at a fixed version, never edited
 run_all.sh  serve.sh  kaggle.sh   one command for everything / the web page / training on Kaggle
 dvc.yaml  dvc.lock    the pipeline and the exact version of every file (dvc dag draws it)
 outputs/ (DVC)        training/<model>/  evaluation/<model>/  behavior/  comparison/
@@ -210,6 +216,7 @@ Prometheus + Grafana (`docker compose up --build -d` -> Grafana http://localhost
 | Did you use a model API / wrapper? | No: `src/models/nets.py`; proof in `tests/test_nets.py` and `tests/test_no_wrappers.py` |
 | What did you improve? | `configs/astt_improved.yaml`, `configs/mulde_improved.yaml`: every change marked `[CHANGE]`; reasons in docs/models.md |
 | How are loitering / counter-flow decided? | `src/behavior.py` (functions `loitering`, `counter_flow`); thresholds in `configs/behavior.yaml` |
+| Does the tracker keep a person's ID? | `python -m src.track_eval` (DVC stage `track_mot17`): HOTA / IDF1 / ID switches on MOT17 with TrackEval, boxes only vs + ReID: docs/tracking.md |
 | How is accuracy measured? | `src/evaluate.py` (one metric code for all models); `python -m src.verify` recomputes it independently from the saved per-frame scores and the dataset's own labels |
 | Which videos are train / test? | `data/metadata/split.json`, made by `src/dataset/` |
 | What changed between two versions? | `python -m src.release --diff v1.0 v2.0` (or `dvc metrics diff v1.0 v2.0`) |

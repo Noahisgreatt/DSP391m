@@ -166,3 +166,15 @@ standing people, so someone walking back and forth in one spot was missed (`test
 COUNTER_FLOW (direction > 120 degrees from the nearby crowd, or from the camera's normal flow),
 TOO_FAST (> 2 body heights/s and > 2x the neighbours). Thresholds: `configs/behavior.yaml`.
 They give the *reason* that the frame-level models can't, and are evaluated as a yes/no detector.
+
+## Helper networks (not anomaly models, so the > 25M rule does not apply)
+| Network | File | Parameters | Weights | Used for |
+|---|---|---|---|---|
+| Keypoint R-CNN (ResNet-50-FPN) | `src/models/nets.py` | 59,137,258 | COCO (torchvision) | people boxes for the behavior rules |
+| OSNet x1.0 (Zhou et al., ICCV 2019) | `src/models/reid.py` | 2,169,508 | MSMT17, all data (torchreid model zoo) | ReID: appearance in the tracker (`reid:` in `configs/behavior.yaml`, off by default) |
+
+OSNet is our own PyTorch code with torchreid's layer names; `tests/test_reid.py` checks it gives the
+same output as torchreid's `osnet.py` (fetched by `third_party/fetch.py`, used only by the test), and
+`tests/test_no_wrappers.py` blocks `torchreid`. On MOT17 (val halves) ReID raises the tracker's IDF1
+from 51.8 to 55.6 and HOTA from 45.0 to 47.3, but ID switches go from 764 to 792: [tracking.md](tracking.md).
+

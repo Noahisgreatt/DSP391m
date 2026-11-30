@@ -1,0 +1,26 @@
+# Tracking quality on MOT17 (src/track_eval.py): our tracker with boxes only vs with ReID.
+# The tracker and detector settings come from configs/behavior.yaml (merged first), so what is
+# measured here is exactly what the behavior rules use.
+
+mot17:
+  zip: data/external/_download/MOT17.zip     # https://motchallenge.net/data/MOT17.zip (5.9 GB)
+  root: data/external/MOT17                  # unpacked here (not in git / DVC: re-downloadable)
+  # The 7 training sequences (the test ones have no public labels). Each comes 3 times
+  # (-DPM / -FRCNN / -SDP: same images, different public detections); we use our own detector.
+  sequences: [MOT17-02, MOT17-04, MOT17-05, MOT17-09, MOT17-10, MOT17-11, MOT17-13]
+  # Each sequence is cut in two halves (as in ByteTrack): settings are chosen on the first
+  # half ("tune") and the result is reported on the second half ("val"), which was never used to choose.
+  halves: [tune, val]
+
+out: outputs/tracking/mot17                  # metrics.json, tuning.csv, trackers/ (MOT txt files)
+
+variants:                                    # what is compared (reid: null = boxes only)
+  boxes_only: {reid: null}                   # the v4.x tracker
+  boxes_only_long: {reid: null, max_lost: 60}   # same, but lost tracks kept as long as with ReID
+  reid: {reid: default}                      # + appearance, settings of configs/behavior.yaml
+
+tune:                                        # ReID settings tried on the "tune" half (best IDF1 wins)
+  weight: [0.5, 1.0, 2.0, 3.0, 5.0, 8.0]
+  min_similarity: [0.2, 0.3, 0.4]
+  refind_similarity: [0.65, 0.7, 0.75, 0.8]
+  max_lost: [30, 60]

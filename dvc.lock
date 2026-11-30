@@ -51,8 +51,8 @@ stages:
       size: 5382
     - path: src/behavior.py
       hash: md5
-      md5: 13a5421280fedabff9cb1f4c9850bfbe
-      size: 23703
+      md5: 784f352d9995823dc3a7670396ad9b46
+      size: 27097
     - path: src/models/nets.py
       hash: md5
       md5: e83cd5e7e7b91443f1bb6ec0f6af6b75
@@ -96,6 +96,14 @@ stages:
           min_magnitude: 1.0
           min_moving_fraction: 0.02
           min_cell_samples: 30
+        reid:
+          enabled: false
+          weight: 3.0
+          min_similarity: 0.4
+          refind_similarity: 0.7
+          refind_boxes: 2.0
+          max_lost: 60
+          ema: 0.9
         tracking:
           detector_conf: 0.5
           detector_size: 800
@@ -731,3 +739,111 @@ stages:
       hash: md5
       md5: 1e437125c83181e8f7bf04f3b298276b
       size: 489
+  track_mot17:
+    cmd: python -m src.track_eval
+    deps:
+    - path: data/external/_download/MOT17.zip
+      hash: md5
+      md5: a04881658afc24487500dbcba5ce5dc6
+      size: 5860214001
+    - path: src/behavior.py
+      hash: md5
+      md5: 784f352d9995823dc3a7670396ad9b46
+      size: 27097
+    - path: src/models/nets.py
+      hash: md5
+      md5: e83cd5e7e7b91443f1bb6ec0f6af6b75
+      size: 29632
+    - path: src/models/reid.py
+      hash: md5
+      md5: b0094266a59e443b06cc14e6ee6f9d2a
+      size: 8408
+    - path: src/track_eval.py
+      hash: md5
+      md5: 779f71e4b4b04dcd25f2082f21816bfa
+      size: 12870
+    - path: weights/osnet_x1_0_msmt17_combineall.pth
+      hash: md5
+      md5: f0371b3fdd3e4907a29b84d04103d32e
+      size: 17273805
+    params:
+      configs/behavior.yaml:
+        reid:
+          enabled: false
+          weight: 3.0
+          min_similarity: 0.4
+          refind_similarity: 0.7
+          refind_boxes: 2.0
+          max_lost: 60
+          ema: 0.9
+        tracking:
+          detector_conf: 0.5
+          detector_size: 800
+          match_iou: 0.3
+          max_lost: 30
+          window: 8
+          smooth: 5
+          min_speed: 0.4
+      configs/mot17.yaml:
+        mot17:
+          zip: data/external/_download/MOT17.zip
+          root: data/external/MOT17
+          sequences:
+          - MOT17-02
+          - MOT17-04
+          - MOT17-05
+          - MOT17-09
+          - MOT17-10
+          - MOT17-11
+          - MOT17-13
+          halves:
+          - tune
+          - val
+        out: outputs/tracking/mot17
+        tune:
+          weight:
+          - 0.5
+          - 1.0
+          - 2.0
+          - 3.0
+          - 5.0
+          - 8.0
+          min_similarity:
+          - 0.2
+          - 0.3
+          - 0.4
+          refind_similarity:
+          - 0.65
+          - 0.7
+          - 0.75
+          - 0.8
+          max_lost:
+          - 30
+          - 60
+        variants:
+          boxes_only:
+            reid:
+          boxes_only_long:
+            reid:
+            max_lost: 60
+          reid:
+            reid: default
+    outs:
+    - path: data/features/mot17
+      hash: md5
+      md5: 9a56f4da592f1b355dbdbe3dbb394776.dir
+      size: 61080211
+      nfiles: 8
+    - path: outputs/tracking/mot17/metrics.json
+      hash: md5
+      md5: 64c0e43d29ba4ea1aa43b0e1185e36e1
+      size: 2679
+    - path: outputs/tracking/mot17/trackers
+      hash: md5
+      md5: d7d5761546e040b5c011df5f2fb79e16.dir
+      size: 11876311
+      nfiles: 35
+    - path: outputs/tracking/mot17/tuning.csv
+      hash: md5
+      md5: 686b58951b832937dc570f4da50d7cd4
+      size: 8656

@@ -18,6 +18,7 @@ outputs/training/*_smoke/
 outputs/evaluation/*_smoke/
 outputs/evaluation/*/scores/
 outputs/behavior/*/events/
+outputs/tracking/*/trackers/
 outputs/api/
 outputs/inference/
 *.pth
@@ -26,7 +27,9 @@ outputs/inference/
 
 # ---- downloaded: pretrained weights (python -m src.models.nets download ...) and third-party code
 #      (python third_party/fetch.py; not republished, see third_party/README.md)
-weights/
+# weights only on Google Drive (OSNet) are also kept in our DVC remote: their .dvc pointers are in git
+weights/*
+!weights/*.dvc
 third_party/*/
 
 # ---- made by run_all.sh when conda is missing

@@ -55,39 +55,84 @@ def iou(a, b):
 class IoUTracker:
     """Our tracker: each track's box is moved by its last velocity, then detections are matched
     to tracks by box overlap (Hungarian algorithm), confident detections first (the ByteTrack
-    idea). Unmatched confident detections start new tracks; tracks unseen for max_lost frames end."""
+    idea). Unmatched confident detections start new tracks; tracks unseen for max_lost frames end.
 
-    def __init__(self, match_iou=0.3, max_lost=30, high=0.6):
-        self.match_iou, self.max_lost, self.high = match_iou, max_lost, high
+    With `reid` settings (configs/behavior.yaml, reid:) and appearance vectors passed to update(),
+    confident detections are also matched by how the person LOOKS (the BoT-SORT idea):
+    score = IoU + weight * cosine similarity, a pair that looks too different is never joined,
+    and a lost track can take back a detection that doesn't overlap its box (the person walked
+    out from behind someone) if it looks very similar and is near. Weak detections (often half
+    hidden, so a poor crop) are matched by overlap only."""
+
+    def __init__(self, match_iou=0.3, max_lost=30, high=0.6, reid=None):
+        self.match_iou, self.high, self.reid = match_iou, high, reid
+        self.max_lost = reid["max_lost"] if reid else max_lost
         self.reset()
 
     def reset(self):
-        self.tracks, self.next_id = {}, 1                 # id -> {box, vel, lost}
+        self.tracks, self.next_id = {}, 1                 # id -> {box, vel, lost, feat}
 
-    def update(self, boxes, scores) -> np.ndarray:
+    def _scores(self, boxes, feats, free):
+        """(detections, tracks) match scores for the Hungarian algorithm, and which pairs may be joined.
+        Boxes only: the raw IoU (exactly the v4.x tracker). ReID: a forbidden pair scores 0, the same
+        as leaving both unmatched (not -infinity: that makes the algorithm prefer MORE weak
+        matches over fewer strong ones)."""
+        pred = np.array([self.tracks[t]["box"] + self.tracks[t]["vel"] for t in free])
+        m = iou(boxes, pred)
+        if feats is None or not self.reid:
+            return m, m >= self.match_iou
+        r, dim = self.reid, feats.shape[1]
+        tf = np.array([self.tracks[t]["feat"] if self.tracks[t]["feat"] is not None else np.zeros(dim) for t in free])
+        has = np.array([self.tracks[t]["feat"] is not None for t in free])
+        sim = np.where(has[None], feats @ tf.T, 0.0)
+        lost = np.array([self.tracks[t]["lost"] > 0 for t in free])
+        centre = lambda b: (b[:, :2] + b[:, 2:]) / 2
+        dist = np.linalg.norm(centre(boxes)[:, None] - centre(pred)[None], axis=2) / np.maximum(pred[:, 3] - pred[:, 1], 1)
+        overlap = (m >= self.match_iou) & (~has[None] | (sim >= r["min_similarity"]))
+        refind = lost[None] & has[None] & (sim >= r["refind_similarity"]) & (dist <= r["refind_boxes"])
+        ok = overlap | refind
+        return np.where(ok, np.maximum(m + r["weight"] * sim, 1e-3), 0.0), ok
+
+    def update(self, boxes, scores, feats=None) -> np.ndarray:
+        """boxes (n, 4), scores (n,), feats (n, d) unit-length appearance vectors or None -> ids (n,), -1 = none."""
         ids = -np.ones(len(boxes), np.int64)
         free = list(self.tracks)
-        for stage in (scores >= self.high, scores < self.high):
+        for stage, use_feats in ((scores >= self.high, True), (scores < self.high, False)):
             dets = np.flatnonzero(stage)
             if len(dets) and free:
-                pred = np.array([self.tracks[t]["box"] + self.tracks[t]["vel"] for t in free])
-                m = iou(boxes[dets], pred)
-                rows, cols = linear_sum_assignment(-m)
+                score, ok = self._scores(boxes[dets], feats[dets] if use_feats and feats is not None else None, free)
+                rows, cols = linear_sum_assignment(-score)
                 for r, c in zip(rows, cols):
-                    if m[r, c] >= self.match_iou:
-                        t = free[c]
+                    if ok[r, c]:
+                        t, d = free[c], dets[r]
                         tr = self.tracks[t]
-                        tr["vel"] = 0.5 * tr["vel"] + 0.5 * (boxes[dets[r]] - tr["box"])
-                        tr["box"], tr["lost"], ids[dets[r]] = boxes[dets[r]].copy(), 0, t
+                        tr["vel"] = 0.5 * tr["vel"] + 0.5 * (boxes[d] - tr["box"])
+                        tr["box"], tr["lost"], ids[d] = boxes[d].copy(), 0, t
+                        if use_feats and feats is not None:
+                            tr["feat"] = self._blend(tr["feat"], feats[d])
                 free = [t for t in free if t not in set(ids)]
         for d in np.flatnonzero((ids < 0) & (scores >= self.high)):
-            self.tracks[self.next_id] = {"box": boxes[d].copy(), "vel": np.zeros(4), "lost": 0}
+            self.tracks[self.next_id] = {"box": boxes[d].copy(), "vel": np.zeros(4), "lost": 0,
+                                         "feat": None if feats is None else feats[d].copy()}
             ids[d], self.next_id = self.next_id, self.next_id + 1
         for t in free:
             self.tracks[t]["lost"] += 1
             if self.tracks[t]["lost"] > self.max_lost:
                 del self.tracks[t]
         return ids
+
+    def _blend(self, old, new):
+        """A track's appearance: running average of its crops (one bad crop changes it little)."""
+        if old is None or not self.reid:
+            return new.copy()
+        f = self.reid["ema"] * old + (1 - self.reid["ema"]) * new
+        return f / max(np.linalg.norm(f), 1e-9)
+
+
+def make_tracker(cfg) -> IoUTracker:
+    """The tracker with the settings of configs/behavior.yaml (ReID only if reid.enabled)."""
+    t, r = cfg["tracking"], cfg.get("reid") or {}
+    return IoUTracker(t["match_iou"], t["max_lost"], reid=r if r.get("enabled") else None)
 
 
 def track_velocities(tracks, window=8, smooth=5, min_speed=0.4):
@@ -113,7 +158,8 @@ def track_velocities(tracks, window=8, smooth=5, min_speed=0.4):
 
 
 class PeopleTracker:
-    """Keypoint R-CNN (our network, COCO weights) person boxes + IoUTracker, per video."""
+    """Keypoint R-CNN (our network, COCO weights) person boxes + IoUTracker, per video
+    (+ OSNet appearance vectors for the tracker when reid.enabled)."""
 
     def __init__(self, cfg, device=None, weights=True):
         from src.models.nets import RCNN, to_rgb_tensor
@@ -124,15 +170,19 @@ class PeopleTracker:
         if weights:
             self.net.load_pretrained("keypointrcnn")
         self.net = self.net.to(self.device).eval()
+        self.reid = None
+        if (cfg.get("reid") or {}).get("enabled"):
+            from src.models.reid import ReID
+            self.reid = ReID(self.device, weights=weights)
 
     def video(self, frame_paths) -> dict:
         t, (W, H) = self.cfg["tracking"], self.cfg["frame_size"]
-        tracker, rows = IoUTracker(t["match_iou"], t["max_lost"]), []
+        tracker, rows = make_tracker(self.cfg), []
         for k, p in enumerate(frame_paths):
             img = cv2.imread(str(p))
             det = self.net([self.to_rgb(img, self.device)])[0]
             boxes, scores = det["boxes"].cpu().numpy(), det["scores"].cpu().numpy()
-            ids = tracker.update(boxes, scores)
+            ids = tracker.update(boxes, scores, self.reid(img, boxes) if self.reid else None)
             sx, sy = W / img.shape[1], H / img.shape[0]       # store boxes in frame_size coords
             for b, i, s in zip(boxes, ids, scores):
                 if i > 0:
@@ -375,7 +425,10 @@ def cache(cfg, kind, dataset, settings):
 
 
 def track_all(cfg, dataset, vids):
-    cache(cfg, "tracking", dataset, {"tracking": cfg["tracking"], "frame_size": cfg["frame_size"]})
+    settings = {"tracking": cfg["tracking"], "frame_size": cfg["frame_size"]}
+    if (cfg.get("reid") or {}).get("enabled"):                  # ReID off: old tracks stay valid
+        settings["reid"] = cfg["reid"]
+    cache(cfg, "tracking", dataset, settings)
     todo = [(v, d) for v, d in vids if not features_path(cfg, "tracking", dataset, v).exists()]
     tracker, t0 = PeopleTracker(cfg) if todo else None, time.time()
     for k, (v, d) in enumerate(todo, 1):

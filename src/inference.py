@@ -23,8 +23,8 @@ import cv2
 import numpy as np
 import torch
 
-from src.behavior import (COUNTER, DIRECTIONS, EVENTS, FAST, LOITER, IoUTracker, PeopleTracker, angle_to_bin,
-                          detect_events, track_velocities,
+from src.behavior import (COUNTER, DIRECTIONS, EVENTS, FAST, LOITER, PeopleTracker, angle_to_bin,
+                          detect_events, make_tracker, track_velocities,
                           per_person, summarize)
 from src.dataset import extract_video
 from src.utils import list_frames, load_config, out_dir, read_frame
@@ -45,14 +45,15 @@ class LightPeople(PeopleTracker):
 
     def video(self, frame_paths) -> dict:
         t, (W, H) = self.cfg["tracking"], self.cfg["frame_size"]
-        tracker, rows, det = IoUTracker(t["match_iou"], t["max_lost"]), [], None
+        tracker, rows, det = make_tracker(self.cfg), [], None
         for k, p in enumerate(frame_paths):
             if det is None or k % self.every == 0:
                 img = cv2.imread(str(p))
                 d = self.net([self.to_rgb(img, self.device)])[0]
-                det = (d["boxes"].cpu().numpy(), d["scores"].cpu().numpy(), W / img.shape[1], H / img.shape[0])
-            boxes, scores, sx, sy = det
-            for b, i, s in zip(boxes, tracker.update(boxes, scores), scores):
+                b = d["boxes"].cpu().numpy()
+                det = (b, d["scores"].cpu().numpy(), W / img.shape[1], H / img.shape[0], self.reid(img, b) if self.reid else None)
+            boxes, scores, sx, sy, feats = det
+            for b, i, s in zip(boxes, tracker.update(boxes, scores, feats), scores):
                 if i > 0:
                     rows.append([k, i, b[0] * sx, b[1] * sy, b[2] * sx, b[3] * sy, s])
         tracks = np.array(rows, np.float32).reshape(-1, 7)

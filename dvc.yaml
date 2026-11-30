@@ -1,6 +1,7 @@
 # DVC pipeline: `dvc dag` draws it, `dvc repro <stage>` runs a stage + everything it needs.
 #   1 data      prepare_shanghaitech, prepare_manual, split                  (src/dataset/prepare.py)
 #   2 behavior  behavior@shanghaitech, behavior@manual                        (src/behavior.py)
+#               track_mot17: tracker quality on MOT17, boxes only vs + ReID   (src/track_eval.py)
 #   3 models    train@<model> for all four                                    (src/train.py)
 #   4 evaluate  evaluate@<model>, compare, benchmark                          (src/evaluate.py)
 # Versions v1.0, v1.1, v2.0 ...: python -m src.release (docs/versioning.md).
@@ -48,6 +49,21 @@ stages:
         - outputs/behavior/${item}/events: {cache: false}
       metrics:
         - outputs/behavior/${item}/metrics.json: {cache: false}
+
+  # how well the tracker keeps IDs (boxes only vs + ReID), on MOT17; see docs/tracking.md
+  track_mot17:
+    cmd: python -m src.track_eval
+    deps: [data/external/_download/MOT17.zip, src/track_eval.py, src/behavior.py, src/models/reid.py,
+           src/models/nets.py, weights/osnet_x1_0_msmt17_combineall.pth]
+    params:
+      - configs/mot17.yaml:
+      - configs/behavior.yaml: [tracking, reid]
+    outs:
+      - data/features/mot17: {cache: false, persist: true}       # people + ReID vectors per sequence (15 min)
+      - outputs/tracking/mot17/trackers: {cache: false}
+      - outputs/tracking/mot17/tuning.csv: {cache: false}
+    metrics:
+      - outputs/tracking/mot17/metrics.json: {cache: false}
 
   # ------------------------------------------------------------------ 3. models
   # Long runs. Stopped? Run the same command again: it continues (persist keeps the files).

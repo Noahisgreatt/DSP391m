@@ -4,7 +4,9 @@
     python third_party/fetch.py --check    # only verify the sha256 sums
 
 Not committed to our repo because its licence does not allow republishing:
-  ASTT       no licence file              -> model 1 (the thesis model) and parts of model 2
+  ASTT              no licence file       -> model 1 (the thesis model) and parts of model 2
+  deep-person-reid  MIT (torchreid)       -> only tests/test_reid.py: our OSNet must equal its osnet.py
+  TrackEval         MIT                   -> src/track_eval.py: the official HOTA / IDF1 / MOTA code
 """
 from __future__ import annotations
 
@@ -18,6 +20,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SOURCES = {
     "ASTT": ("https://github.com/Tungufm/ASTT", "1d05305a94fb47b33897c7aa085c5351bcbbc8f9"),
+    "deep-person-reid": ("https://github.com/KaiyangZhou/deep-person-reid", "f8cd150fdf77e8d9e1ed143b7f308c2c609ded50"),
+    "TrackEval": ("https://github.com/JonathonLuiten/TrackEval", "12c8791b303e0a0b50f753af204249e622d0281a"),
 }
 
 

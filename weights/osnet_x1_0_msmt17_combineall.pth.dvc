@@ -1,0 +1,5 @@
+outs:
+- md5: f0371b3fdd3e4907a29b84d04103d32e
+  size: 17273805
+  hash: md5
+  path: osnet_x1_0_msmt17_combineall.pth

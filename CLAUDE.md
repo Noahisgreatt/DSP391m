@@ -24,11 +24,12 @@ fp16, ONNX / TensorRT, streaming input (src/inference.py reads files today), bou
 - English in code, docs and commits.
 
 ## Where things are
-- README.md (overview, results), docs/models.md (every model and change), docs/mlops.md,
+- README.md (overview, results), docs/models.md (every model and change), docs/tracking.md
+  (tracker + ReID on MOT17), docs/mlops.md,
   docs/versioning.md, reports/README.md. Multi-camera roadmap: the Claude project doc
   `claude/multicam_plan.md` (also given to the student as a markdown file).
 - src/dataset (data), src/models/__init__.py (MODELS: the one list of models), src/models/{astt,
-  astt_fast,mulde,nets}.py, src/train.py, src/evaluate.py, src/behavior.py (tracking + rules),
+  astt_fast,mulde,nets,reid}.py, src/train.py, src/evaluate.py, src/behavior.py (tracking + rules), src/track_eval.py (MOT17),
   src/inference.py (one video end to end), src/verify.py, src/release.py (versions), api/, app/.
 - configs/*.yaml hold every setting; dvc.yaml is the pipeline; run_all.sh runs it all.
 
@@ -55,7 +56,10 @@ fp16, ONNX / TensorRT, streaming input (src/inference.py reads files today), bou
 - Not yet live: src/inference.py and the API take a video file; a camera stream input
   (cv2.VideoCapture on an RTSP URL / webcam index, rolling window of frames, results per second)
   is still to be built, then measured: fps end to end on the laptop.
-- Next: multi-camera roadmap stage 2 (ReID): OSNet x1.0 written in our own code (new file
-  src/models/reid.py, so DVC training stages stay valid), weights osnet_x1_0 MSMT17 from the
-  torchreid model zoo (Google Drive) into weights/ and DVC, cosine appearance cost in IoUTracker,
-  evaluate IDF1 / HOTA on MOT17 (val half) before and after.
+- Multi-camera stage 2 (ReID) done: OSNet x1.0 in src/models/reid.py (weights
+  weights/osnet_x1_0_msmt17_combineall.pth, also in DVC), appearance in IoUTracker (`reid:` in
+  configs/behavior.yaml, enabled: false so v4.x tracks stay valid). MOT17 val halves (dvc stage
+  track_mot17): IDF1 51.8 -> 55.6, HOTA 45.0 -> 47.3, IDs given 1546 -> 1061, IDSW 764 -> 792.
+  MOT17 is in data/external/ (gitignored, not in DVC: re-download from motchallenge.net).
+- Next: turn ReID on for behavior@shanghaitech (re-tracks 107 videos, ~1.5 h) and check LOITERING;
+  then multi-camera stage 3 (own multi-camera recordings) or the real-camera stream input.
