@@ -1,5 +1,6 @@
 [core]
     remote = gdrive_remote
+[cache]
+    type = "hardlink,symlink"
 ['remote "gdrive_remote"']
     url = gdrive://1jXB_rDNF9Czn99O7d92_srNXRIVOqyKW
-    

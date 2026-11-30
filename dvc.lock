@@ -1,17 +1,17 @@
 schema: '2.0'
 stages:
   prepare_shanghaitech:
-    cmd: python -m src.data prepare
+    cmd: python -m src.dataset prepare
     deps:
     - path: data/raw/shanghaitech
       hash: md5
       md5: 846d595c5d4626da7a20e400ff567046.dir
       size: 21079549119
       nfiles: 2
-    - path: src/data.py
+    - path: src/dataset/prepare.py
       hash: md5
-      md5: 6506895d2bd0fcab32cfe82de294e167
-      size: 14285
+      md5: 794c1bd5297221ddd480cefd4db38bac
+      size: 11497
     outs:
     - path: data/metadata/shanghaitech.json
       hash: md5
@@ -23,16 +23,16 @@ stages:
       size: 21024117239
       nfiles: 315833
   split:
-    cmd: python -m src.data split
+    cmd: python -m src.dataset split
     deps:
     - path: data/metadata/shanghaitech.json
       hash: md5
       md5: 724a487bb8ca9cad15718b257c55ffd5
       size: 882
-    - path: src/data.py
+    - path: src/dataset/prepare.py
       hash: md5
-      md5: 6506895d2bd0fcab32cfe82de294e167
-      size: 14285
+      md5: 794c1bd5297221ddd480cefd4db38bac
+      size: 11497
     outs:
     - path: data/metadata/split.json
       hash: md5
@@ -51,12 +51,12 @@ stages:
       size: 5382
     - path: src/behavior.py
       hash: md5
-      md5: 56eb5ece90fd9a1c622a7733fc1b8a14
-      size: 20922
+      md5: 74a8c368176a192235135f4e9df7d03f
+      size: 20928
     - path: src/models/nets.py
       hash: md5
-      md5: a7adb9b07d5ddd7ad3b26889d2c7447e
-      size: 29369
+      md5: e83cd5e7e7b91443f1bb6ec0f6af6b75
+      size: 29632
     params:
       configs/behavior.yaml:
         counter_flow:
@@ -137,16 +137,16 @@ stages:
       size: 5382
     - path: src/models/mulde.py
       hash: md5
-      md5: 88d0c1ad474374ee17e5a277828e4ae5
-      size: 13476
+      md5: e168bff8616591674bce5236e78823de
+      size: 13489
     - path: src/models/nets.py
       hash: md5
-      md5: a7adb9b07d5ddd7ad3b26889d2c7447e
-      size: 29369
+      md5: e83cd5e7e7b91443f1bb6ec0f6af6b75
+      size: 29632
     - path: src/train.py
       hash: md5
-      md5: 7369b4441d3cbab2f06e51ee3199968a
-      size: 12533
+      md5: 74932c65347be8fa8de57f1f603001c0
+      size: 12864
     params:
       configs/mulde.yaml:
         density:
@@ -199,12 +199,38 @@ stages:
       size: 79786557
     - path: src/evaluate.py
       hash: md5
-      md5: 14aacd1ee9381296e1441ad4b6c57825
-      size: 14741
+      md5: 243597419e36eb7721f2dfbd4d9ef045
+      size: 14640
     - path: src/models/mulde.py
       hash: md5
-      md5: 88d0c1ad474374ee17e5a277828e4ae5
-      size: 13476
+      md5: e168bff8616591674bce5236e78823de
+      size: 13489
+    params:
+      configs/mulde.yaml:
+        density:
+          sigma_low: 0.001
+          sigma_high: 1.0
+          levels: 16
+          beta: 0.1
+          lr: 0.0001
+          adam_betas:
+          - 0.5
+          - 0.9
+          batch_size: 2048
+          iterations: 20000
+        model:
+          name: mulde
+          family: mulde
+          clip_frames: 16
+          frame_steps:
+          - 4
+          train_stride: 4
+          batch_clips: 8
+          hidden: 4096
+        scoring:
+          gmm_components: 3
+          per_scene: false
+          smoothing_sigma: 7
     outs:
     - path: outputs/evaluation/mulde/metrics.json
       hash: md5
@@ -232,16 +258,16 @@ stages:
       size: 5382
     - path: src/models/mulde.py
       hash: md5
-      md5: 88d0c1ad474374ee17e5a277828e4ae5
-      size: 13476
+      md5: e168bff8616591674bce5236e78823de
+      size: 13489
     - path: src/models/nets.py
       hash: md5
-      md5: a7adb9b07d5ddd7ad3b26889d2c7447e
-      size: 29369
+      md5: e83cd5e7e7b91443f1bb6ec0f6af6b75
+      size: 29632
     - path: src/train.py
       hash: md5
-      md5: 7369b4441d3cbab2f06e51ee3199968a
-      size: 12533
+      md5: 74932c65347be8fa8de57f1f603001c0
+      size: 12864
     params:
       configs/mulde_improved.yaml:
         density:
@@ -295,12 +321,39 @@ stages:
       size: 29654397
     - path: src/evaluate.py
       hash: md5
-      md5: 14aacd1ee9381296e1441ad4b6c57825
-      size: 14741
+      md5: 243597419e36eb7721f2dfbd4d9ef045
+      size: 14640
     - path: src/models/mulde.py
       hash: md5
-      md5: 88d0c1ad474374ee17e5a277828e4ae5
-      size: 13476
+      md5: e168bff8616591674bce5236e78823de
+      size: 13489
+    params:
+      configs/mulde_improved.yaml:
+        density:
+          sigma_low: 0.001
+          sigma_high: 1.0
+          levels: 16
+          beta: 0.1
+          lr: 0.0001
+          adam_betas:
+          - 0.5
+          - 0.9
+          batch_size: 2048
+          iterations: 20000
+        model:
+          name: mulde_improved
+          family: mulde
+          clip_frames: 16
+          frame_steps:
+          - 2
+          - 4
+          train_stride: 4
+          batch_clips: 8
+          hidden: 2048
+        scoring:
+          gmm_components: 3
+          per_scene: true
+          smoothing_sigma: 7
     outs:
     - path: outputs/evaluation/mulde_improved/metrics.json
       hash: md5
@@ -328,16 +381,16 @@ stages:
       size: 5382
     - path: src/models/astt.py
       hash: md5
-      md5: c19a39cb3a17d908a46a871e92f453b7
-      size: 9924
+      md5: 913fb5d9e2d86cb07ac14ce223d22fd2
+      size: 10951
     - path: src/models/nets.py
       hash: md5
-      md5: a7adb9b07d5ddd7ad3b26889d2c7447e
-      size: 29369
+      md5: e83cd5e7e7b91443f1bb6ec0f6af6b75
+      size: 29632
     - path: src/train.py
       hash: md5
-      md5: 7369b4441d3cbab2f06e51ee3199968a
-      size: 12533
+      md5: 74932c65347be8fa8de57f1f603001c0
+      size: 12864
     params:
       configs/astt_improved.yaml:
         eval:
@@ -402,12 +455,50 @@ stages:
       size: 401605847
     - path: src/evaluate.py
       hash: md5
-      md5: 14aacd1ee9381296e1441ad4b6c57825
-      size: 14741
+      md5: 243597419e36eb7721f2dfbd4d9ef045
+      size: 14640
     - path: src/models/astt.py
       hash: md5
-      md5: c19a39cb3a17d908a46a871e92f453b7
-      size: 9924
+      md5: 913fb5d9e2d86cb07ac14ce223d22fd2
+      size: 10951
+    params:
+      configs/astt_improved.yaml:
+        eval:
+          batch_size: 8
+        input:
+          loader: windows
+          color: rgb
+          frame_order: oldest_first
+        model:
+          name: astt_improved
+          pretrained: true
+          image_size: 384
+          output_size: 256
+          num_frames: 4
+          emb_dim: 768
+          mlp_dim: 1536
+          num_heads: 6
+          num_layers: 2
+          attn_dropout_rate: 0.0
+          dropout_rate: 0.1
+          decoder_channels: 256
+          residual_last_frame: true
+        train:
+          epochs: 4
+          batch_size: 8
+          optimizer: adamw
+          lr: 0.0001
+          backbone_lr: 1e-05
+          wd: 0.05
+          scheduler: cosine
+          warmup_steps: 500
+          train_steps: auto
+          loss: mse+gradient
+          gradient_loss_weight: 1.0
+          grad_clip: 1.0
+          amp: true
+          num_workers: 4
+          checkpoint_minutes: 20
     outs:
     - path: outputs/evaluation/astt_improved/metrics.json
       hash: md5
@@ -435,16 +526,16 @@ stages:
       size: 5382
     - path: src/models/astt.py
       hash: md5
-      md5: c19a39cb3a17d908a46a871e92f453b7
-      size: 9924
+      md5: 913fb5d9e2d86cb07ac14ce223d22fd2
+      size: 10951
     - path: src/models/nets.py
       hash: md5
-      md5: a7adb9b07d5ddd7ad3b26889d2c7447e
-      size: 29369
+      md5: e83cd5e7e7b91443f1bb6ec0f6af6b75
+      size: 29632
     - path: src/train.py
       hash: md5
-      md5: 7369b4441d3cbab2f06e51ee3199968a
-      size: 12533
+      md5: 74932c65347be8fa8de57f1f603001c0
+      size: 12864
     params:
       configs/astt_baseline.yaml:
         eval:
@@ -468,7 +559,7 @@ stages:
           attn_dropout_rate: 0.0
           dropout_rate: 0.1
         train:
-          epochs: 2
+          epochs: 4
           batch_size: 8
           optimizer: sgd
           lr: 0.0001
@@ -507,12 +598,48 @@ stages:
       size: 602406243
     - path: src/evaluate.py
       hash: md5
-      md5: 14aacd1ee9381296e1441ad4b6c57825
-      size: 14741
+      md5: 243597419e36eb7721f2dfbd4d9ef045
+      size: 14640
     - path: src/models/astt.py
       hash: md5
-      md5: c19a39cb3a17d908a46a871e92f453b7
-      size: 9924
+      md5: 913fb5d9e2d86cb07ac14ce223d22fd2
+      size: 10951
+    params:
+      configs/astt_baseline.yaml:
+        eval:
+          batch_size: 1
+        input:
+          loader: repo
+          color: bgr
+          frame_order: newest_first
+        model:
+          name: astt_baseline
+          pretrained: false
+          image_size: 384
+          output_size: 256
+          num_frames: 4
+          patch_size: 16
+          emb_dim: 768
+          mlp_dim: 1536
+          num_heads: 6
+          num_layers: 2
+          num_classes: 25
+          attn_dropout_rate: 0.0
+          dropout_rate: 0.1
+        train:
+          epochs: 4
+          batch_size: 8
+          optimizer: sgd
+          lr: 0.0001
+          backbone_lr: 0.0001
+          wd: 0.0001
+          scheduler: onecycle
+          warmup_steps: 500
+          train_steps: auto
+          loss: mse
+          amp: false
+          num_workers: 4
+          checkpoint_minutes: 20
     outs:
     - path: outputs/evaluation/astt_baseline/metrics.json
       hash: md5
